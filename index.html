@@ -53,7 +53,7 @@
         <section id="login-section" class="max-w-md mx-auto bg-white rounded-2xl shadow-sm border border-slate-200 p-6 sm:p-8 fade-in">
             <div class="text-center mb-6">
                 <span class="inline-block px-3 py-1 rounded-full bg-indigo-50 text-indigo-600 text-xs font-bold mb-3">
-                    2025.08.18 08:30 ~ 제한 없음
+                    자기주도 진로설계 프로젝트 + 최종 자기평가서
                 </span>
                 <h2 class="text-xl sm:text-2xl font-bold text-slate-900 mb-2">학생 본인 확인 로그인</h2>
                 <p class="text-xs sm:text-sm text-slate-500 leading-relaxed">
@@ -101,7 +101,7 @@
             </div>
 
             <form id="main-survey-form" class="space-y-6">
-                <!-- 동적으로 1~21번 문항이 렌더링됩니다 -->
+                <!-- 동적으로 3~21번 문항이 렌더링됩니다 -->
                 <div id="questions-container" class="space-y-6"></div>
 
                 <!-- 하단 제출 버튼 영역 -->
@@ -143,10 +143,572 @@
 
     <script>
         // =========================================================================
-        // ★ 중요: 아래 따옴표 안에 선생님의 구글 시트 웹 앱 URL을 붙여넣으세요!
+        // ★ 구글 시트 웹 앱 URL
         // =========================================================================
         const GOOGLE_SHEET_URL = "https://script.google.com/macros/s/AKfycbwhgDraUKT0XN15fMEPgVY084qMX58hPDtyGDkIQNa7XwrZ1IrdIGMa71BIKmlvaK7reQ/exec";
 
         let currentUser = { id: "", name: "" };
         let attachedFilePayload = null; // 18번 첨부파일 데이터 { fileName, fileType, fileData, sizeText }
-// ... existing code ... -->
+
+        // 3~21번 설문 문항 데이터 정의
+        const QUESTIONS_DATA = [
+            {
+                id: "q3", num: 3, title: "MBTI", type: "text",
+                placeholder: "작성 예시) ISFP (이 중 S와 F는 반반 정도됨)",
+                notice: "",
+                guide: "본인의 MBTI 유형과 성향 특징을 간단히 작성하세요.\n예시) ISFP (이 중 S와 F는 반반 정도됨)"
+            },
+            {
+                id: "q4", num: 4, title: "현재 진로희망 - 직업명(목표 직장명)", type: "textarea", rows: 2,
+                placeholder: "작성 예시) 대기업 회사원(삼성전자, 현대자동차 등), 2개 이상 일 경우 계속 작성 가능",
+                notice: "",
+                guide: "희망하는 직업명과 목표 직장(기관)명을 함께 작성하세요. 2개 이상인 경우 모두 작성할 수 있습니다."
+            },
+            {
+                id: "q5", num: 5, title: "현재 희망 학과 (1~5순위)", type: "textarea", rows: 3,
+                placeholder: "작성 예시) 1순위 기계공학과 / 2순위 전기공학과 / 3순위 전자공학과 / 4순위 토목공학과 / 5순위 컴퓨터공학과",
+                notice: "5순위까지는 곰곰히 생각해보고 한번 작성해보기, 6순위 이후도 계속 작성 가능",
+                guide: "[참고 계열 및 학과]\n사회, 경영, 경제, 행정, 회계, 무역, 법학, 미디어, 심리, 상담,\n수학, 물리, 화학, 생명, 농업, 의류, 조경, 해양, 항공,\n기계, 재료, 건축, 토목, 전기, 전자, 컴퓨터, 통신, 로봇, 환경,\n체육, 무용, 음악, 미술, 디자인, 교육 등"
+            },
+            {
+                id: "q6", num: 6, title: "현재 희망 대학교 (1~5순위)", type: "textarea", rows: 3,
+                placeholder: "작성 예시) 1순위 부산대 / 2순위 부경대 / 3순위 한국해양대 / 4순위 경상국립대 / 5순위 창원대",
+                notice: "5순위까지는 곰곰히 생각해보고 한번 작성해보기, 6순위 이후도 계속 작성 가능",
+                guide: "[참고 대학교]\n부산대, 부경대, 한국해양대, 경상국립대, 창원대, 경북대, 충남대, 전남대, 충북대, 전북대, 강원대, 제주대,\n공주대, 경국대(안동대), 순천대, 인천대, 한밭대, 한국교원대, 한국교통대,\n서울대, 서울교대(모든 교대), 서울시립대, 서울과학기술대, 한국체육대, 한국예술종합학교,\nKAIST, POSTECH(포항공대), DGIST, UNIST, GIST, KENTECH(한국에너지공과대), 경찰대, 해군사관학교 등"
+            },
+            {
+                id: "q7", num: 7, title: "현재 내신 성적 (학기말 기준 - 1,2차 지필평가+수행평가 모두 포함) / 2학기 이후는 목표 내신 성적", type: "textarea", rows: 4,
+                placeholder: "작성 예시)\n1학년-1학기 3.5 정도 / 1학년-2학기 3.0~3.4 목표\n2학년-1학기 2.5~2.9 목표 / 2학년-2학기 2.0~2.4 목표\n3학년-1학기 1.5~1.9 목표 / 3학년-2학기 1.5~1.9 유지 목표",
+                notice: "",
+                guide: "1학년 1학기 실제 내신 등급과 이후 학기별 목표 내신 등급을 구체적으로 작성하세요."
+            },
+            {
+                id: "q8", num: 8, title: "현재 모의고사 성적 / 목표 수능 성적", type: "textarea", rows: 2,
+                placeholder: "작성 예시) 현재 -> 목표\n국어 5 -> 2등급 / 수학 4 -> 1등급 / 영어 4 -> 2등급 / 한국사 4 -> 2등급 / 통사 4 -> 2등급 / 통과 5 -> 2등급",
+                notice: "",
+                guide: "과목별 현재 모의고사 등급과 목표 수능 등급을 비교하여 작성하세요."
+            },
+            {
+                id: "q9", num: 9, title: "주제", type: "textarea", rows: 2, koreanOnly: true,
+                placeholder: "한글로만 탐구 주제를 입력하세요 (영어, 기호, 대학, 기관, 브랜드명 불가)",
+                notice: "※ 한글만 작성. ☆영어, 기호, 대학, 기관, 브랜드 등 작성 불가☆\n★계속 수정, 보완 작업을 통해 오타, 띄어쓰기 잘 지켜 매우 깔끔하게 정확한 표현으로 완성도 100%로 최종 작성 제출해야 함★",
+                guide: "[작성 예시]\n● 워케이션을 통한 사회문제 해결 가능성 분석\n● 시니어 크리에이터의 경제활동 전망 분석\n● 자율주행자동차의 정의와 기술적 요소에 대한 심화 활동\n● 국내외 스마트시티 디지털 트윈 추진 동향과 시사점에 관해 더 알아보기\n● 유전체 염기서열 분석 데이터의 임상응용 사례 더 알아보기\n● 대사증후군과 음주, 흡연, 스트레스의 관련성 및 관리 방법에 대하여\n● 케이팝 스트릿 댄스 문제점 분석 결과 및 발전 방안에 관하여\n● 지속가능한 미래를 위한 공공디자인\n● 웹툰 작가 실태조사\n● 인공지능 융합 교육이 고등학생의 인공지능 인식에 미치는 영향"
+            },
+            {
+                id: "q10", num: 10, title: "주제 선정 이유", type: "textarea", rows: 4,
+                placeholder: "주제를 선정하게 된 계기, 교과 수업 연계, 호기심, 문제의식 등을 구체적으로 작성하세요.",
+                notice: "",
+                guide: "[참고]\n● 1학년 통합사회 수업을 듣던 중 청년 실업 대책 마련을 위한 독일의 '하르츠 법'이 인상 깊어\n● 질문, 궁금증, 호기심, 더 알고 싶어서, 심화 학습, 문제 의식, 해결하고 싶은 주제 / 언론 기사, 평소 관심, 책을 읽고,\n● < 교과 수업, 전문직업인과의 만남 > 참여를 통해"
+            },
+            {
+                id: "q11", num: 11, title: "주제 관련 읽은 책", type: "textarea", rows: 2, koreanOnly: true,
+                placeholder: "작성 예시) 부분과 전체(베르너 하이젠베르크), 마지막 여행(매기 캘러넌)",
+                notice: "※ 주제 관련 반드시 1권 이상 / 한글만 작성. ☆영어, 기호, 대학, 기관, 브랜드 등 작성 불가☆",
+                guide: "도서명(저자) 형식으로 읽은 권수 전부를 한글로 작성하세요.\n예시) 부분과 전체(베르너 하이젠베르크), 마지막 여행(매기 캘러넌)"
+            },
+            {
+                id: "q12", num: 12, title: "# 핵심 키워드", type: "textarea", rows: 2, koreanOnly: true, allowHash: true,
+                placeholder: "작성 예시) #생성형 인공지능 #프롬프트 #기계학습 #딥러닝 #머신러닝",
+                notice: "※ 한글만 작성. ☆영어, 기호(#, 쉼표 제외), 대학, 기관, 브랜드 등 작성 불가☆",
+                guide: "[작성 예시]\n● #생성형 인공지능 #프롬프트 #기계학습 #딥러닝 #머신러닝\n● #추천 방식, #확증 편향, #선택적 노출, #미디어 문해력, #비판적 사고\n● #이산화탄소 센서, #실내 공기 질, #자연 환기, #변인 통제, #공학적 설계\n● #항생제, #항생제 내성, #세균과 바이러스, #의약품 오남용, #보건 의사소통"
+            },
+            {
+                id: "q13", num: 13, title: "① 문제 확인(질문, 궁금증, 호기심, 더 알고 싶은, 심화 학습, 문제의식, 해결하고 싶은 주제)", type: "textarea", rows: 4, koreanOnly: true,
+                placeholder: "탐구를 통해 해결하고자 하는 핵심 질문과 문제의식을 한글로 작성하세요.",
+                notice: "※ 한글만 작성. ☆영어, 기호, 대학, 기관, 브랜드 등 작성 불가☆",
+                guide: "[작성 예시1]\n● 같은 사회 문제에 관한 기사라도 제목의 표현에 따라 선택률이 달라질까\n● 뉴스의 배열 순서와 개인의 기존 관심은 기사 선택에 어떤 영향을 줄까\n● 한쪽 관점의 정보만 받아들이지 않기 위해 어떤 점검 기준이 필요할까\n\n[작성 예시2]\n● 학생들이 교실에 머무는 시간이 길어질수록 이산화탄소 농도는 어떻게 변할까\n● 창문 한 곳 개방, 맞통풍, 짧은 집중 환기 중 어떤 방식이 효과적일까\n● 측정 결과를 활용하여 학생들이 쉽게 실천할 수 있는 환기 방법을 설계할 수 있을까"
+            },
+            {
+                id: "q14", num: 14, title: "② 계획(실험, 설문조사, 인터뷰, 이메일 질의, 학술자료 검색, 탐방, 견학 등 문제 해결 계획)", type: "textarea", rows: 5, koreanOnly: true,
+                placeholder: "문제를 해결하기 위한 구체적인 조사, 실험, 설문, 인터뷰 계획을 한글로 작성하세요.",
+                notice: "※ 한글만 작성. ☆영어, 기호, 대학, 기관, 브랜드 등 작성 불가☆",
+                guide: "[작성 예시1]\n● 추천 방식, 확증 편향, 선택적 노출의 개념을 도서와 학술자료를 통해 조사한다.\n● 하나의 사회 문제에 대해 서로 다른 관점을 담은 기사 제목을 수집한 뒤 출처와 고유 명칭을 제거하고 길이와 표현을 비슷하게 수정한다.\n● 기사의 배열 순서가 다른 두 종류의 목록을 만들고 학급 학생들에게 무작위로 제시하여 읽고 싶은 기사를 선택하도록 한다.\n● 조사 결과를 바탕으로 청소년이 뉴스를 접할 때 활용할 수 있는 정보 판단 점검표를 제작한다."
+            },
+            {
+                id: "q15", num: 15, title: "③ 실행1(1차 실천 내용 사실, 학습하고 배운 내용, 문제 해결 과정, 시행착오, 대안 모색 등)", type: "textarea", rows: 5, koreanOnly: true,
+                placeholder: "1차 실행 과정에서 학습한 내용과 시행착오, 대안 모색 과정을 한글로 작성하세요.",
+                notice: "※ 한글만 작성. ☆영어, 기호, 대학, 기관, 브랜드 등 작성 불가☆",
+                guide: "[작성 예시]\n● 교실의 앞쪽, 가운데, 뒤쪽에서 측정값이 다르게 나타날 수 있어 센서를 교실 중앙의 일정한 높이에 두었다.\n● 첫 번째 측정에서는 수업마다 학생 수와 창문을 여는 폭이 달라 결과를 정확하게 비교하기 어려웠다.\n● 이를 통해 단순히 수치를 많이 수집하는 것보다 동일한 조건을 유지하고 측정 상황을 자세하게 기록하는 것이 중요하다는 점을 배웠다."
+            },
+            {
+                id: "q16", num: 16, title: "④ 실행2(2차 실천 내용 사실, 수정·보완 내용, 문제 해결 과정, 시행착오, 실행 마무리 등)", type: "textarea", rows: 5, koreanOnly: true,
+                placeholder: "1차 실행의 시행착오를 수정 및 보완하여 진행한 2차 실천 내용과 마무리를 한글로 작성하세요.",
+                notice: "※ 한글만 작성. ☆영어, 기호, 대학, 기관, 브랜드 등 작성 불가☆",
+                guide: "[작성 예시]\n● 측정 조건을 보완하여 학생 수가 비슷한 시간대를 선택하고, 같은 위치에서 같은 간격으로 측정하였다.\n● 각 환기 방식을 반복하여 측정한 결과 맞통풍 방식은 비교적 짧은 시간에 농도를 낮추는 데 효과적이었지만 소음과 온도 변화가 크다는 문제점이 있었다.\n● 이에 수업 중에는 창문을 부분적으로 열고 쉬는 시간에는 맞통풍을 실시하는 혼합 방식을 제안하였다."
+            },
+            {
+                id: "q17", num: 17, title: "⑤ 결과(해결 내용 결론 정리, 소감문, 진로 연계 성장한 내용, 2학년 심화 실천 계획 등)", type: "textarea", rows: 5, koreanOnly: true,
+                placeholder: "탐구 결론, 느낀 점, 진로 연계 성장 내용, 2학년 심화 계획을 한글로 작성하세요.",
+                notice: "※ 한글만 작성. ☆영어, 기호, 대학, 기관, 브랜드 등 작성 불가☆",
+                guide: "[작성 예시]\n● 효율적인 환기 방식은 이산화탄소 농도만 낮추는 것이 아니라 수업 중 소음, 온도, 학생들의 불편함까지 함께 고려해야 한다는 결론을 내렸다.\n● 데이터 해석 능력과 공학적 설계 능력을 기를 수 있었으며, 2학년에는 온도, 습도, 소음까지 함께 측정하여 실내 환경을 종합적으로 판단하는 장치를 제작하고자 한다."
+            },
+            {
+                id: "q18", num: 18, title: "발표 자료 및 3탄 활동 근거 시각 자료 등 전부를 .hwpx 1개의 파일로 취합해서 제출", type: "file",
+                notice: "1차 제출 마감일: ~ 10/12(월) 오전 8:30 / 2차 최종 제출 마감일: ~ 11/2(월) 오전 8:30",
+                guide: "파일명 작성 예시) 학번_본인 이름_3탄활동자료(18번문항첨부파일)_최종.hwpx\n예) 10932_홍길동_3탄활동자료(18번문항첨부파일)_최종.hwpx\n\n※ 파일 용량이 10MB를 초과하여 업로드 안되는 경우는 SUPER 톡 방에서 선생님에게 1대1 메시지(닉네임 학번+이름 정확하게 작성)로 파일명 정확하게 작성해서 파일 전송할 것"
+            },
+            {
+                id: "q19", num: 19, title: "나의 1학년 1년 동안 진로활동(1~3탄) 참여 '자기주도성' 자기평가 점수 부여", type: "radio",
+                options: [
+                    "<5점> 나는 1학년 SUPER 진로활동(1~3탄) 수업에 매우 우수한 주도적 참여를 했고, 나의 진로설계 및 탐구에 매우 우수한 주도적 배움이 있었으며 아주 도전적이며 즐기면서 나만의 깊이 있는 성장과 성취감까지 누리는 경험을 하였다.",
+                    "<4점> 나는 1학년 SUPER 진로활동(1~3탄) 수업에 우수한 주도적 참여를 했고, 나의 진로설계 및 탐구에서 우수한 주도적 배움이 있었으며 우수한 성장과 경험을 하였다.",
+                    "<3점> 나는 1학년 SUPER 진로활동(1~3탄) 수업에 보통의 참여를 했고, 나의 진로설계 및 탐구에 보통 정도의 태도로 참여하여 다소 아쉬운 배움과 성장을 경험하였다.",
+                    "<2점> 나는 1학년 SUPER 진로활동(1~3탄) 수업에 주도적이지 못한 미흡한 참여를 했고, 나의 진로설계 및 탐구에 있어 주도적 참여를 하지 못해 미흡한 배움과 성장을 한 것 같아 많이 아쉬움이 남는다.",
+                    "<1점> 나는 1학년 SUPER 진로활동(1~3탄) 수업에 주도적으로 참여하지 않았고, 나의 진로설계 및 탐구에 있어 주도적 배움과 성장의 기회를 놓쳤다."
+                ],
+                notice: "최대 1개 선택 가능",
+                guide: "1년 동안의 진로활동(1~3탄) 참여 태도와 자기주도적 탐구 과정을 솔직하게 돌아보고 점수를 선택하세요."
+            },
+            {
+                id: "q20", num: 20, title: "위 '자기주도성' 자기평가 점수 부여에 따른 자기 분석과 성찰 / 위와 같이 자신을 평가한 이유와 근거를 매우 구체적으로 상세하게 작성 해보기", type: "textarea", rows: 6,
+                placeholder: "1탄, 2탄, 3탄 진로활동에 임했던 자신의 태도, 노력, 성찰 근거를 매우 구체적으로 작성하세요.",
+                notice: "(feat. 1학년 진로활동에 임했던 나 자신을 돌아보며 자기 성찰)",
+                guide: "[예시1]\n● 나는 1년 동안 진행된 진로활동에 적극적으로 참여하고 나의 진로와 연결하여 깊이 있게 탐구하였으므로 4점을 부여하였다.\n● 1탄에서는 관심 분야와 관련된 문제를 발견하고 발명의 원리, 구조, 용도와 효과를 구체적으로 작성하였다.\n● 2탄에서는 팀의 목표를 함께 설정하고 내가 잘할 수 있는 역할을 맡아 자료 조사와 아이템 개선에 기여하였다.\n● 3탄에서는 진로와 관련된 주제를 선정한 뒤 독서, 자료 검색, 설문 또는 인터뷰 등의 방법을 활용하여 탐구를 진행하였다.\n● 이러한 경험을 통해 진로는 단순히 직업을 선택하는 것이 아니라 관심 있는 문제를 발견하고 해결하는 과정이라는 것을 배웠으며, 자기주도성뿐 아니라 도전정신과 책임감도 향상되었다."
+            },
+            {
+                id: "q21", num: 21, title: "1학년 SUPER 진로활동 최종 자기평가서 (1~3탄 중 택 1 추천)", type: "textarea", rows: 7, koreanOnly: true, charLimit: 600,
+                placeholder: "띄어쓰기 포함 600자 내외로 한글만 작성하세요. (영어, 기호, 대학, 기관, 브랜드명 작성 불가)",
+                notice: "※ 띄어쓰기 포함 600자 / 한글만 작성. ☆영어, 기호, 대학, 기관, 브랜드 등 작성 불가☆",
+                guide: "[최종작성 예시]\n자기주도 진로설계 프로젝트 활동에서 자동 운전 기능이 도입되는 교통수단 기차에 대한 탐색을 진로탐구 주제로 계획하여 발표함. 기차의 자동 운전에 대한 정의와 특징, 자동 운전이 실행되기 위한 조건, 그리고 자동 운전 기능의 장점 등에 대해 다양한 자료를 활용하여 체계적으로 정리하고 이해하기 쉽게 설명함. 관련 학술 자료를 찾아 읽으며 심도 있는 지식을 쌓는 모습이 인상 깊음. 또한 철도 전문 연구원에게 전자 우편을 통해 자동 운전 가능 기차의 운행 실현 가능성 문제와 기차에 자동 운전 기능이 늦게 적용되는 이유에 대해 질문을 보내며 문제점 해결 방안을 더욱 깊이 이해하고자 노력하는 모습을 보임. 이러한 탐구 활동에 적극적으로 임하면서 열차 자동 운전에 대한 더 깊은 정보와 현재 진행 중인 연구 동향을 배우게 되었으며, 자신의 탐구 과정을 직접 발표함으로써 건설적인 모습을 보이고 학우들로부터 좋은 반응을 얻는 성공 경험을 쌓음. 현재 자신의 진로 희망 분야인 철도운전시스템 및 교통공학 분야에 대한 흥미를 더욱 강화하고, 관련 지식을 실무에 적용할 수 있는 기반을 마련하는 모습을 보임."
+            }
+        ];
+
+        // 페이지 로드 시 초기화 및 자동 세션 복원
+        document.addEventListener("DOMContentLoaded", () => {
+            renderQuestions();
+
+            // 로그인 폼 제출 이벤트 연결
+            const loginForm = document.getElementById("login-form");
+            if (loginForm) {
+                loginForm.addEventListener("submit", (e) => {
+                    e.preventDefault();
+                    const idVal = document.getElementById("login-id").value.trim();
+                    const nameVal = document.getElementById("login-name").value.trim();
+                    if (!idVal || !nameVal) {
+                        showToast("학번과 이름을 모두 입력해 주세요.");
+                        return;
+                    }
+                    startSession(idVal, nameVal);
+                });
+            }
+
+            // 메인 설문 제출 이벤트 연결
+            const surveyForm = document.getElementById("main-survey-form");
+            if (surveyForm) {
+                surveyForm.addEventListener("submit", handleFinalSubmit);
+            }
+
+            // 이전 세션 자동 복원 (새로고침 시에도 작업 화면 유지)
+            try {
+                const savedSession = sessionStorage.getItem("super_career_active_user");
+                if (savedSession) {
+                    const parsed = JSON.parse(savedSession);
+                    if (parsed && parsed.id && parsed.name) {
+                        startSession(parsed.id, parsed.name, true);
+                    }
+                }
+            } catch (err) {
+                console.warn("세션 복원 건너뜀:", err);
+            }
+        });
+
+        // 로그인 후 설문 화면 진입
+        function startSession(id, name, isAutoRestore = false) {
+            currentUser = { id, name };
+            sessionStorage.setItem("super_career_active_user", JSON.stringify(currentUser));
+
+            document.getElementById("user-badge").textContent = `${id} ${name}`;
+            document.getElementById("header-controls").classList.remove("hidden");
+            document.getElementById("login-section").classList.add("hidden");
+            document.getElementById("complete-section").classList.add("hidden");
+            document.getElementById("survey-section").classList.remove("hidden");
+
+            loadDraft();
+            if (!isAutoRestore) {
+                window.scrollTo({ top: 0, behavior: "smooth" });
+            }
+        }
+
+        // 로그아웃 처리
+        function logoutUser() {
+            saveDraft(false);
+            sessionStorage.removeItem("super_career_active_user");
+            currentUser = { id: "", name: "" };
+            attachedFilePayload = null;
+
+            document.getElementById("header-controls").classList.add("hidden");
+            document.getElementById("survey-section").classList.add("hidden");
+            document.getElementById("complete-section").classList.add("hidden");
+            document.getElementById("login-section").classList.remove("hidden");
+            showToast("안전하게 임시저장 후 로그아웃되었습니다.");
+        }
+
+        // 3~21번 문항 HTML 렌더링
+        function renderQuestions() {
+            const container = document.getElementById("questions-container");
+            container.innerHTML = "";
+
+            QUESTIONS_DATA.forEach((q) => {
+                const card = document.createElement("div");
+                card.className = "bg-white rounded-2xl p-6 border border-slate-200 shadow-xs space-y-3";
+
+                // 문항 헤더
+                let headerHTML = `
+                    <div class="flex items-start justify-between gap-2">
+                        <h3 class="text-base sm:text-lg font-bold text-slate-900 leading-snug">
+                            <span class="text-indigo-600 mr-1">${q.num}.</span> ${q.title} <span class="text-rose-500">*</span>
+                        </h3>
+                        <button type="button" onclick="toggleGuide('${q.id}')" class="flex-shrink-0 text-xs font-semibold text-indigo-600 hover:text-indigo-800 bg-indigo-50 px-2.5 py-1 rounded-lg transition-colors">
+                            작성 예시 보기
+                        </button>
+                    </div>
+                `;
+
+                // 주의사항 배너
+                let noticeHTML = q.notice ? `
+                    <div class="text-xs font-medium text-rose-600 bg-rose-50 border border-rose-100 rounded-xl px-3.5 py-2.5 whitespace-pre-line leading-relaxed">
+                        ${q.notice}
+                    </div>
+                ` : "";
+
+                // 접이식 작성 가이드
+                let guideHTML = `
+                    <div id="guide-${q.id}" class="hidden bg-slate-50 border border-slate-200 rounded-xl p-4 text-xs text-slate-600 whitespace-pre-line leading-relaxed">
+                        ${q.guide}
+                    </div>
+                `;
+
+                // 입력 필드 구성
+                let inputHTML = "";
+                if (q.type === "text") {
+                    inputHTML = `
+                        <input type="text" id="${q.id}" required placeholder="${q.placeholder}"
+                            oninput="handleInputChange('${q.id}')"
+                            class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none text-sm">
+                    `;
+                } else if (q.type === "textarea") {
+                    inputHTML = `
+                        <textarea id="${q.id}" required rows="${q.rows || 4}" placeholder="${q.placeholder}"
+                            oninput="handleInputChange('${q.id}')"
+                            class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none text-sm leading-relaxed"></textarea>
+                    `;
+                } else if (q.type === "file") {
+                    inputHTML = `
+                        <div class="border-2 border-dashed border-slate-300 hover:border-indigo-400 rounded-2xl p-6 text-center transition-colors bg-slate-50/50">
+                            <input type="file" id="file-input-q18" accept=".hwpx,.hwp,.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx" class="hidden" onchange="handleFileUpload(event)">
+                            <label for="file-input-q18" class="cursor-pointer inline-flex flex-col items-center">
+                                <div class="w-12 h-12 bg-indigo-100 text-indigo-600 rounded-xl flex items-center justify-center mb-2.5">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13" />
+                                    </svg>
+                                </div>
+                                <span class="text-sm font-bold text-indigo-600 hover:underline">클릭하여 .hwpx 파일 첨부하기</span>
+                                <span class="text-xs text-slate-500 mt-1">파일 1개 최대 용량: 10MB (한글 .hwpx, 워드, PDF, PPT 등)</span>
+                            </label>
+                            <div id="file-status-box" class="hidden mt-4 p-3 bg-white border border-indigo-200 rounded-xl flex items-center justify-between text-left">
+                                <div class="truncate pr-2">
+                                    <div id="attached-file-name" class="text-xs font-bold text-slate-800 truncate"></div>
+                                    <div id="attached-file-size" class="text-[11px] text-emerald-600 font-medium"></div>
+                                </div>
+                                <button type="button" onclick="clearAttachedFile()" class="text-xs text-rose-500 hover:text-rose-700 font-semibold px-2 py-1">
+                                    삭제
+                                </button>
+                            </div>
+                        </div>
+                    `;
+                } else if (q.type === "radio") {
+                    inputHTML = `<div class="space-y-2.5">` + q.options.map((opt, idx) => `
+                        <label class="flex items-start gap-3 p-3.5 rounded-xl border border-slate-200 hover:bg-indigo-50/40 cursor-pointer transition-colors">
+                            <input type="radio" name="${q.id}" value="${opt}" required onchange="saveDraft(false)" class="mt-1 w-4 h-4 text-indigo-600 focus:ring-indigo-500">
+                            <span class="text-xs sm:text-sm text-slate-700 leading-relaxed">${opt}</span>
+                        </label>
+                    `).join("") + `</div>`;
+                }
+
+                // 하단 실시간 상태 표시줄 (한글 경고 / 600자 카운터)
+                let footerHTML = "";
+                if (q.koreanOnly || q.charLimit) {
+                    footerHTML = `
+                        <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                            <div id="warn-${q.id}" class="hidden text-xs font-semibold text-rose-600">
+                                ⚠️ 영문자 또는 허용되지 않은 기호가 감지되었습니다. 한글만 사용해 주세요!
+                            </div>
+                            ${q.charLimit ? `
+                                <div class="ml-auto text-xs font-bold text-slate-500">
+                                    공백 포함 글자 수: <span id="count-${q.id}" class="text-indigo-600">0</span> / ${q.charLimit}자
+                                </div>
+                            ` : ""}
+                        </div>
+                    `;
+                }
+
+                card.innerHTML = headerHTML + noticeHTML + guideHTML + inputHTML + footerHTML;
+                container.appendChild(card);
+            });
+        }
+
+        // 작성 예시 아코디언 토글
+        function toggleGuide(qId) {
+            const el = document.getElementById(`guide-${qId}`);
+            if (el) el.classList.toggle("hidden");
+        }
+
+        // 입력 시 실시간 검사(한글 전용, 글자수) 및 자동 임시저장
+        function handleInputChange(id) {
+            const el = document.getElementById(id);
+            const qConfig = QUESTIONS_DATA.find(item => item.id === id);
+            if (!el || !qConfig) return;
+
+            const val = el.value;
+
+            // 1. 한글 전용 문항 검사 (영어 알파벳 및 특수기호 감지)
+            if (qConfig.koreanOnly) {
+                const warnEl = document.getElementById(`warn-${id}`);
+                // 한글, 숫자, 공백, 줄바꿈, 마침표, 쉼표, 가운데점(·) 외 문자 검사 (# 허용 문항은 # 포함)
+                const invalidPattern = qConfig.allowHash
+                    ? /[^가-힣ㄱ-ㅎㅏ-ㅣ0-9\s.,·#]/
+                    : /[^가-힣ㄱ-ㅎㅏ-ㅣ0-9\s.,·]/;
+
+                if (invalidPattern.test(val)) {
+                    warnEl.classList.remove("hidden");
+                } else {
+                    warnEl.classList.add("hidden");
+                }
+            }
+
+            // 2. 600자 글자수 실시간 표시
+            if (qConfig.charLimit) {
+                const countEl = document.getElementById(`count-${id}`);
+                if (countEl) {
+                    const len = val.length;
+                    countEl.textContent = len;
+                    if (len >= 550 && len <= 650) {
+                        countEl.className = "text-emerald-600 font-bold";
+                    } else if (len > 650) {
+                        countEl.className = "text-rose-600 font-bold";
+                    } else {
+                        countEl.className = "text-indigo-600 font-bold";
+                    }
+                }
+            }
+
+            // 3. 자동 임시저장
+            saveDraft(false);
+        }
+
+        // 18번 파일 첨부 처리 (최대 10MB, Base64 인코딩)
+        function handleFileUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const maxBytes = 10 * 1024 * 1024; // 10MB
+            if (file.size > maxBytes) {
+                showToast("파일 용량이 10MB를 초과합니다! SUPER 톡 방에서 선생님께 1:1로 전송해 주세요.");
+                event.target.value = "";
+                return;
+            }
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const base64Full = e.target.result;
+                const base64Data = base64Full.split(",")[1];
+                const sizeKB = (file.size / 1024).toFixed(1);
+                const sizeText = file.size > 1024 * 1024
+                    ? `${(file.size / (1024 * 1024)).toFixed(2)} MB`
+                    : `${sizeKB} KB`;
+
+                attachedFilePayload = {
+                    fileName: file.name,
+                    fileType: file.type || "application/octet-stream",
+                    fileData: base64Data,
+                    sizeText: sizeText
+                };
+
+                document.getElementById("attached-file-name").textContent = file.name;
+                document.getElementById("attached-file-size").textContent = `첨부 준비 완료 (${sizeText})`;
+                document.getElementById("file-status-box").classList.remove("hidden");
+                showToast(`'${file.name}' 파일이 첨부되었습니다.`);
+            };
+            reader.readAsDataURL(file);
+        }
+
+        // 첨부파일 삭제
+        function clearAttachedFile() {
+            attachedFilePayload = null;
+            const input = document.getElementById("file-input-q18");
+            if (input) input.value = "";
+            document.getElementById("file-status-box").classList.add("hidden");
+            showToast("첨부파일이 제거되었습니다.");
+        }
+
+        // 현재 작성 데이터 수집
+        function collectFormData() {
+            const data = {
+                q1: currentUser.id,
+                q2: currentUser.name
+            };
+
+            QUESTIONS_DATA.forEach(q => {
+                if (q.type === "radio") {
+                    const checked = document.querySelector(`input[name="${q.id}"]:checked`);
+                    data[q.id] = checked ? checked.value : "";
+                } else if (q.type !== "file") {
+                    const el = document.getElementById(q.id);
+                    data[q.id] = el ? el.value : "";
+                }
+            });
+            return data;
+        }
+
+        // 로컬 스토리지 임시저장
+        function saveDraft(showNotification = false) {
+            if (!currentUser.id) return;
+            const key = `super_career_draft_${currentUser.id}_${currentUser.name}`;
+            const data = collectFormData();
+            data.savedAt = new Date().toLocaleString();
+            localStorage.setItem(key, JSON.stringify(data));
+
+            if (showNotification) {
+                showToast(`임시저장 완료! (${data.savedAt})`);
+            }
+        }
+
+        // 로컬 스토리지 임시저장 불러오기
+        function loadDraft() {
+            if (!currentUser.id) return;
+            const key = `super_career_draft_${currentUser.id}_${currentUser.name}`;
+            const raw = localStorage.getItem(key);
+            if (!raw) return;
+
+            try {
+                const data = JSON.parse(raw);
+                QUESTIONS_DATA.forEach(q => {
+                    if (q.type === "radio" && data[q.id]) {
+                        const radios = document.querySelectorAll(`input[name="${q.id}"]`);
+                        radios.forEach(r => {
+                            if (r.value === data[q.id]) r.checked = true;
+                        });
+                    } else if (q.type !== "file" && data[q.id] !== undefined) {
+                        const el = document.getElementById(q.id);
+                        if (el) {
+                            el.value = data[q.id];
+                            handleInputChange(q.id);
+                        }
+                    }
+                });
+                showToast(`이전 임시저장 내용을 불러왔습니다. (${data.savedAt || ""})`);
+            } catch (err) {
+                console.error("임시저장 복원 오류:", err);
+            }
+        }
+
+        // JSON 백업 파일 내보내기
+        function exportBackupFile() {
+            const data = collectFormData();
+            const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = `${currentUser.id}_${currentUser.name}_진로활동3탄_백업.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast("백업 파일(.json)이 다운로드되었습니다.");
+        }
+
+        // JSON 백업 파일 불러오기
+        function importBackupFile(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const data = JSON.parse(e.target.result);
+                    QUESTIONS_DATA.forEach(q => {
+                        if (q.type === "radio" && data[q.id]) {
+                            const radios = document.querySelectorAll(`input[name="${q.id}"]`);
+                            radios.forEach(r => {
+                                if (r.value === data[q.id]) r.checked = true;
+                            });
+                        } else if (q.type !== "file" && data[q.id] !== undefined) {
+                            const el = document.getElementById(q.id);
+                            if (el) {
+                                el.value = data[q.id];
+                                handleInputChange(q.id);
+                            }
+                        }
+                    });
+                    saveDraft(false);
+                    showToast("백업 파일에서 내용을 성공적으로 복원했습니다!");
+                } catch (err) {
+                    showToast("올바른 백업 파일(.json)이 아닙니다.");
+                }
+            };
+            reader.readAsText(file);
+            event.target.value = "";
+        }
+
+        // 최종 제출 (구글 시트 & 드라이브 전송)
+        async function handleFinalSubmit(e) {
+            e.preventDefault();
+
+            if (!attachedFilePayload) {
+                showToast("18번 문항의 발표 및 활동 근거 파일(.hwpx 등)을 첨부해 주세요!");
+                document.getElementById("file-input-q18").scrollIntoView({ behavior: "smooth", block: "center" });
+                return;
+            }
+
+            const submitBtn = document.getElementById("submit-btn");
+            const originalText = submitBtn.innerHTML;
+            submitBtn.disabled = true;
+            submitBtn.innerHTML = `<span>파일 업로드 및 구글 시트 전송 중... 잠시만 기다려 주세요</span>`;
+
+            const payload = collectFormData();
+            payload.fileName = attachedFilePayload.fileName;
+            payload.fileType = attachedFilePayload.fileType;
+            payload.fileData = attachedFilePayload.fileData;
+
+            try {
+                await fetch(GOOGLE_SHEET_URL, {
+                    method: "POST",
+                    mode: "no-cors",
+                    headers: { "Content-Type": "text/plain;charset=utf-8" },
+                    body: JSON.stringify(payload)
+                });
+
+                saveDraft(false);
+                document.getElementById("survey-section").classList.add("hidden");
+                document.getElementById("complete-section").classList.remove("hidden");
+                window.scrollTo({ top: 0, behavior: "smooth" });
+            } catch (err) {
+                console.error("전송 오류:", err);
+                showToast("전송 중 네트워크 오류가 발생했습니다. 인터넷 연결을 확인 후 다시 시도해 주세요.");
+            } finally {
+                submitBtn.disabled = false;
+                submitBtn.innerHTML = originalText;
+            }
+        }
+
+        // 제출 완료 후 수정 화면으로 돌아가기
+        function backToEdit() {
+            document.getElementById("complete-section").classList.add("hidden");
+            document.getElementById("survey-section").classList.remove("hidden");
+            window.scrollTo({ top: 0, behavior: "smooth" });
+        }
+
+        // 토스트 알림 표시
+        let toastTimer = null;
+        function showToast(msg) {
+            const box = document.getElementById("toast-box");
+            const msgEl = document.getElementById("toast-msg");
+            msgEl.textContent = msg;
+            box.classList.remove("hidden");
+
+            if (toastTimer) clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                box.classList.add("hidden");
+            }, 3500);
+        }
+    </script>
+</body>
+</html>
